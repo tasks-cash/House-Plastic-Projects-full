@@ -1,14 +1,21 @@
 "use client";
 
 import { useRouter } from "@/i18n/navigation";
-import { isMockAuthenticated } from "@/lib/mock-auth-client";
+import { fetchSessionUser, invalidateSessionCache } from "@/hooks/useSession";
 import { useEffect } from "react";
 
 export function HomeRedirect() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(isMockAuthenticated() ? "/dashboard" : "/login");
+    let active = true;
+    fetchSessionUser().then((user) => {
+      invalidateSessionCache();
+      if (active) router.replace(user ? "/dashboard" : "/login");
+    });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (

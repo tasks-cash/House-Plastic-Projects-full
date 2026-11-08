@@ -7,7 +7,8 @@ import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { useAuthGate } from "@/hooks/useAuth";
 import type { LoginMethod } from "@/lib/constants";
-import { setMockSession, validateMockLogin } from "@/lib/mock-auth-client";
+import { apiPost } from "@/lib/api-client";
+import { invalidateSessionCache } from "@/hooks/useSession";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, Leaf, Link2, Mail, Phone, User } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
@@ -67,21 +68,26 @@ export default function LoginPage() {
     };
   }, [loginMethod, t]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!loginMethod) return;
 
     setSubmitting(true);
     setError("");
 
-    if (validateMockLogin(loginMethod, identifier, password)) {
-      setMockSession();
+    try {
+      await apiPost("/api/auth/login", {
+        method: loginMethod,
+        identifier,
+        password,
+      });
+      invalidateSessionCache();
       router.push("/dashboard");
-    } else {
+    } catch {
       setError(t("login.invalidCredentials"));
+    } finally {
+      setSubmitting(false);
     }
-
-    setSubmitting(false);
   };
 
   const handleBack = () => {

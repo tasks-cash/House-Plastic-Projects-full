@@ -1,10 +1,11 @@
 import type { NextRequest } from "next/server";
-import { connectDB } from "@/lib/db";
+import { connectDB, isConnectionError } from "@/lib/db";
 import { getSession, type SessionUser } from "@/lib/auth";
 import { jsonError } from "@/lib/api-response";
 import {
   assertCanDelete,
   assertCanRead,
+  assertCanReadModule,
   assertCanWrite,
   assertCanWriteModule,
   type AppModule,
@@ -29,15 +30,33 @@ export type ApiHandler = (
 
 /**
  * Ensures MongoDB is connected before running the route handler.
+ * Connection problems are reported as 503; unexpected handler errors as 500.
+ * The two are kept separate so operators can tell infrastructure failures
+ * apart from application bugs.
  */
 export function withDb(handler: ApiHandler): ApiHandler {
   return async (request, context) => {
     try {
       await connectDB();
+    } catch (error) {
+      console.error(
+        "[api] database connection error:",
+        error instanceof Error ? error.name : error
+      );
+      return jsonError("Database unavailable", {
+        status: 503,
+        details: { reason: isConnectionError(error) ? "connection_failed" : "driver_error" },
+      });
+    }
+
+    try {
       return await handler(request, context);
     } catch (error) {
-      console.error("[api] database error:", error);
-      return jsonError("Database connection failed", { status: 503 });
+      console.error(
+        "[api] unhandled handler error:",
+        error instanceof Error ? error.stack ?? error.message : error
+      );
+      return jsonError("Internal server error", { status: 500 });
     }
   };
 }
@@ -52,6 +71,31 @@ export function requireAuth(handler: AuthenticatedHandler): ApiHandler {
 
     try {
       assertCanRead(session.role);
+    } catch (error) {
+      if (error instanceof PermissionError) {
+        return jsonError(error.message, { status: 403 });
+      }
+      throw error;
+    }
+
+    return handler(request, context, session);
+  });
+}
+
+/** Auth + module-scoped read permission (used by list/search endpoints). */
+export function requireModuleRead(
+  module: AppModule,
+  handler: AuthenticatedHandler
+): ApiHandler {
+  return withDb(async (request, context) => {
+    const session = await getSession();
+
+    if (!session) {
+      return jsonError("Unauthorized", { status: 401 });
+    }
+
+    try {
+      assertCanReadModule(session.role, module);
     } catch (error) {
       if (error instanceof PermissionError) {
         return jsonError(error.message, { status: 403 });

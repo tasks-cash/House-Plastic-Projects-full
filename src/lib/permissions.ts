@@ -7,7 +7,15 @@ export type AppModule =
   | "expenses"
   | "employees"
   | "tasks"
-  | "daily-reports";
+  | "daily-reports"
+  | "greenhouses"
+  | "seasons"
+  | "crop-cycles"
+  | "products"
+  | "payments"
+  | "reports"
+  | "import"
+  | "audit";
 
 const READ_ROLES: UserRole[] = [
   "owner",
@@ -18,20 +26,48 @@ const READ_ROLES: UserRole[] = [
   "viewer",
 ];
 
+/**
+ * Workers only see operational modules — financial records (sales, debts,
+ * expenses, payments, reports) require explicit authorization.
+ */
+const WORKER_READ_MODULES: AppModule[] = [
+  "dashboard",
+  "tasks",
+  "daily-reports",
+  "greenhouses",
+  "seasons",
+  "crop-cycles",
+  "products",
+];
+
 /** Daily operations modules managers may create/update */
 const MANAGER_WRITE_MODULES: AppModule[] = [
   "sales",
   "tasks",
   "daily-reports",
   "expenses",
+  "debts",
+  "employees",
+  "greenhouses",
+  "crop-cycles",
+  "payments",
   "dashboard",
 ];
+
+/** Workers may submit their own daily reports. */
+const WORKER_WRITE_MODULES: AppModule[] = ["daily-reports"];
 
 /** Only owner and admin may delete records */
 const DELETE_ROLES: UserRole[] = ["owner", "admin"];
 
 export function canRead(role: UserRole): boolean {
   return READ_ROLES.includes(role);
+}
+
+/** Module-scoped read check (enforced on list/detail endpoints). */
+export function canReadModule(role: UserRole, module: AppModule): boolean {
+  if (role === "worker") return WORKER_READ_MODULES.includes(module);
+  return canRead(role);
 }
 
 /** Broad write check (any module). Prefer canWriteModule when scoped. */
@@ -43,8 +79,9 @@ export function canWrite(role: UserRole): boolean {
 
 export function canWriteModule(role: UserRole, module: AppModule): boolean {
   if (role === "owner" || role === "admin") return true;
-  if (role === "accountant") return true;
+  if (role === "accountant") return module !== "employees" && module !== "import";
   if (role === "manager") return MANAGER_WRITE_MODULES.includes(module);
+  if (role === "worker") return WORKER_WRITE_MODULES.includes(module);
   return false;
 }
 
@@ -65,6 +102,12 @@ export function canAssignUserRole(actorRole: UserRole, targetRole: UserRole): bo
 
 export function assertCanRead(role: UserRole): void {
   if (!canRead(role)) {
+    throw new PermissionError("You do not have permission to view this resource");
+  }
+}
+
+export function assertCanReadModule(role: UserRole, module: AppModule): void {
+  if (!canReadModule(role, module)) {
     throw new PermissionError("You do not have permission to view this resource");
   }
 }

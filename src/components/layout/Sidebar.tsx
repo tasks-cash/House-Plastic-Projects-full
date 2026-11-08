@@ -4,9 +4,10 @@ import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { RoleBadge } from "@/components/ui/RoleBadge";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { isRtlLocale } from "@/i18n/routing";
-import { useSession } from "@/hooks/useSession";
+import { useSession, invalidateSessionCache } from "@/hooks/useSession";
+import { usePermissions } from "@/hooks/usePermissions";
+import { apiPost } from "@/lib/api-client";
 import { appConfig } from "@/lib/config";
-import { clearMockSession } from "@/lib/mock-auth-client";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -19,17 +20,26 @@ import {
   LogOut,
   Leaf,
   X,
+  Warehouse,
+  Sprout,
+  CalendarRange,
+  Upload,
+  UserCircle2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 const navItems = [
-  { href: "/dashboard", key: "nav.dashboard", icon: LayoutDashboard },
-  { href: "/sales", key: "nav.sales", icon: Receipt },
-  { href: "/debts", key: "nav.debts", icon: CreditCard },
-  { href: "/expenses", key: "nav.expenses", icon: Wallet },
-  { href: "/employees", key: "nav.employees", icon: Users },
-  { href: "/tasks", key: "nav.tasks", icon: ListTodo },
-  { href: "/daily-reports", key: "nav.dailyReports", icon: FileText },
+  { href: "/dashboard", key: "nav.dashboard", icon: LayoutDashboard, module: "dashboard" },
+  { href: "/sales", key: "nav.sales", icon: Receipt, module: "sales" },
+  { href: "/debts", key: "nav.debts", icon: CreditCard, module: "debts" },
+  { href: "/expenses", key: "nav.expenses", icon: Wallet, module: "expenses" },
+  { href: "/employees", key: "nav.employees", icon: Users, module: "employees" },
+  { href: "/tasks", key: "nav.tasks", icon: ListTodo, module: "tasks" },
+  { href: "/daily-reports", key: "nav.dailyReports", icon: FileText, module: "daily-reports" },
+  { href: "/greenhouses", key: "nav.greenhouses", icon: Warehouse, module: "greenhouses" },
+  { href: "/seasons", key: "nav.seasons", icon: CalendarRange, module: "seasons" },
+  { href: "/crop-cycles", key: "nav.cropCycles", icon: Sprout, module: "crop-cycles" },
+  { href: "/import", key: "nav.import", icon: Upload, module: "import" },
 ] as const;
 
 interface SidebarProps {
@@ -42,11 +52,17 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const router = useRouter();
   const locale = useLocale();
   const { user } = useSession();
+  const { canReadModule } = usePermissions();
   const t = useTranslations();
   const isRtl = isRtlLocale(locale);
 
-  const handleLogout = () => {
-    clearMockSession();
+  const handleLogout = async () => {
+    try {
+      await apiPost("/api/auth/logout", {});
+    } catch {
+      // Logout must always clear the client session, even if the API fails.
+    }
+    invalidateSessionCache();
     router.replace("/login");
   };
 
@@ -100,41 +116,48 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-4 scrollbar-thin">
-          {navItems.map(({ href, key, icon: Icon }) => {
-            const isActive = pathname === href;
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={onClose}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
-                  isActive
-                    ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-400 shadow-glow"
-                    : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                )}
-              >
-                <Icon
+          {navItems
+            .filter((item) => canReadModule(item.module))
+            .map(({ href, key, icon: Icon }) => {
+              const isActive = pathname === href;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={onClose}
                   className={cn(
-                    "h-5 w-5 shrink-0",
-                    isActive ? "text-emerald-400" : "text-zinc-500"
+                    "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
+                    isActive
+                      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-400 shadow-glow"
+                      : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   )}
-                />
-                {t(key)}
-              </Link>
-            );
-          })}
+                >
+                  <Icon
+                    className={cn(
+                      "h-5 w-5 shrink-0",
+                      isActive ? "text-emerald-400" : "text-zinc-500"
+                    )}
+                  />
+                  {t(key)}
+                </Link>
+              );
+            })}
         </nav>
 
         <div className="shrink-0 space-y-3 border-t border-zinc-800 p-4">
           <LanguageSwitcher className="hidden lg:block" />
           {user && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-800/40 px-3 py-2.5">
+            <Link
+              href="/profile"
+              onClick={onClose}
+              className="block rounded-xl border border-zinc-800 bg-zinc-800/40 px-3 py-2.5 transition-colors hover:border-emerald-500/30"
+            >
               <p className="truncate text-sm font-medium text-zinc-200">{user.name}</p>
-              <div className="mt-1.5">
+              <div className="mt-1.5 flex items-center gap-2">
                 <RoleBadge role={user.role} label={t(`roles.${user.role}`)} />
+                <UserCircle2 className="h-4 w-4 text-zinc-500" aria-hidden />
               </div>
-            </div>
+            </Link>
           )}
           <button
             type="button"

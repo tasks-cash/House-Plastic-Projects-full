@@ -15,6 +15,11 @@ const PROTECTED_PREFIXES = [
   "/employees",
   "/tasks",
   "/daily-reports",
+  "/greenhouses",
+  "/seasons",
+  "/crop-cycles",
+  "/import",
+  "/profile",
 ] as const;
 
 function shouldSkipMiddleware(pathname: string): boolean {

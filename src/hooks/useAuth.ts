@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "@/i18n/navigation";
-import { isMockAuthenticated } from "@/lib/mock-auth-client";
+import { fetchSessionUser } from "@/hooks/useSession";
 import { useEffect, useState } from "react";
 
 type AuthMode = "public" | "protected";
 
 /**
- * Client auth gate using localStorage mock session (agropulse_auth=true).
+ * Client auth gate backed by the real session endpoint (/api/auth/me).
+ * Route protection is also enforced server-side by src/middleware.ts and
+ * by API-level auth — this hook only improves UX (redirects/spinners).
  */
 export function useAuthGate(mode: AuthMode) {
   const router = useRouter();
@@ -21,23 +23,31 @@ export function useAuthGate(mode: AuthMode) {
   useEffect(() => {
     if (!mounted) return;
 
-    const authed = isMockAuthenticated();
+    let active = true;
 
-    if (mode === "public") {
-      if (authed) {
-        router.replace("/dashboard");
+    fetchSessionUser().then((user) => {
+      if (!active) return;
+
+      if (mode === "public") {
+        if (user) {
+          router.replace("/dashboard");
+          return;
+        }
+        setReady(true);
         return;
       }
+
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+
       setReady(true);
-      return;
-    }
+    });
 
-    if (!authed) {
-      router.replace("/login");
-      return;
-    }
-
-    setReady(true);
+    return () => {
+      active = false;
+    };
   }, [mounted, mode, router]);
 
   return { mounted, ready };

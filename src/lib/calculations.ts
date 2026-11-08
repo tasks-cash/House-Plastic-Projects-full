@@ -4,9 +4,12 @@ export interface SaleAmountsInput {
   weight: number;
   pricePerUnit: number;
   paid: number;
+  discount?: number;
 }
 
 export interface SaleAmounts {
+  subtotal: number;
+  discount: number;
   total: number;
   remaining: number;
   status: SaleStatus;
@@ -87,12 +90,18 @@ export function calculateDebtStatus(
 }
 
 export function calculateSaleAmounts(input: SaleAmountsInput): SaleAmounts {
-  const total = calculateSaleTotal(input.weight, input.pricePerUnit);
+  const subtotal = calculateSaleTotal(input.weight, input.pricePerUnit);
+  const discount = roundMoney(Math.max(0, input.discount ?? 0));
+  const total = clampMoneyLike(subtotal - discount);
   const paid = roundMoney(Math.max(0, input.paid));
   const remaining = calculateRemaining(total, paid);
   const status = calculateSalePaymentStatus(total, paid);
 
-  return { total, remaining, status };
+  return { subtotal, discount, total, remaining, status };
+}
+
+function clampMoneyLike(value: number): number {
+  return roundMoney(Math.max(0, value));
 }
 
 export function calculateDebtAmounts(input: DebtAmountsInput): DebtAmounts {

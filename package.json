@@ -2,6 +2,7 @@
   "name": "agropulse",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@9.15.9",
   "scripts": {
     "dev": "next dev -p 4070",
     "build": "next build",

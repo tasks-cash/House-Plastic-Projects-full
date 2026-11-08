@@ -1,13 +1,17 @@
 /**
  * Seed default system users for development.
  * Run: pnpm seed
+ *
+ * Safe/idempotent behaviour:
+ * - Creates accounts only when they do not exist yet.
+ * - NEVER overwrites existing passwords or roles.
+ * - Requires an explicitly configured SEED_PASSWORD.
+ * - Refuses well-known default passwords outside development.
  */
 import bcrypt from "bcryptjs";
 import type { UserRole } from "../lib/constants";
 import { connectDB } from "../lib/db";
 import User from "../models/User";
-
-const DEFAULT_PASSWORD = "1421998A";
 
 const SEED_ACCOUNTS: {
   name: string;
@@ -37,11 +41,28 @@ const SEED_ACCOUNTS: {
   },
 ];
 
-async function seed() {
-  await connectDB();
+const WEAK_PASSWORDS = new Set(["1421998A", "password", "12345678", "changeme"]);
 
-  const password =
-    process.env.SEED_PASSWORD ?? process.env.ADMIN_PASSWORD ?? DEFAULT_PASSWORD;
+async function seed() {
+  const isProduction = process.env.NODE_ENV === "production";
+  const password = process.env.SEED_PASSWORD ?? process.env.ADMIN_PASSWORD;
+
+  if (!password) {
+    console.error(
+      "SEED_PASSWORD is not set. Set it to a strong password before seeding."
+    );
+    process.exit(1);
+  }
+
+  if (isProduction && (password.length < 12 || WEAK_PASSWORDS.has(password))) {
+    console.error(
+      "Refusing to seed production with a weak or default password. " +
+        "Use SEED_PASSWORD with at least 12 characters."
+    );
+    process.exit(1);
+  }
+
+  await connectDB();
   const passwordHash = await bcrypt.hash(password, 12);
 
   for (const account of SEED_ACCOUNTS) {
@@ -50,15 +71,9 @@ async function seed() {
     });
 
     if (existing) {
-      existing.name = account.name;
-      existing.email = account.email;
-      existing.username = account.username;
-      if (account.phone) existing.phone = account.phone;
-      existing.role = account.role;
-      existing.isActive = true;
-      existing.passwordHash = passwordHash;
-      await existing.save();
-      console.log(`Updated ${account.role}: ${account.email} (${existing._id})`);
+      console.log(
+        `Skipped ${account.role}: ${account.email} (already exists — password left unchanged)`
+      );
       continue;
     }
 
@@ -75,10 +90,7 @@ async function seed() {
     console.log(`Created ${account.role}: ${account.email} (${created._id})`);
   }
 
-  console.log("\nSeed complete. Login examples (password: 1421998A):");
-  console.log("  owner@tasks.cash | owner");
-  console.log("  admin@tasks.cash | admin");
-  console.log("  manager@tasks.cash | manager");
+  console.log("\nSeed complete (idempotent — existing accounts were not modified).");
   process.exit(0);
 }
 

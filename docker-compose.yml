@@ -1,0 +1,103 @@
+# AgroPulse — Docker Compose (project: agropulse)
+#
+# Architecture:
+#   browser -> agropulse-app (Next.js, host port 4070)
+#           -> agropulse-mongo (MongoDB 7, INTERNAL ONLY, no host port)
+#           -> named volumes: agropulse_mongo_data / agropulse_mongo_config
+#           -> private network:   agropulse-network
+#
+# Usage:
+#   cp .env.example .env   # then fill in the secrets (see README)
+#   docker compose up -d --build
+#
+# IMPORTANT: never run `docker compose down -v` (it deletes the database).
+
+name: agropulse
+
+services:
+  agropulse-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-AgroPulse}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:4070}
+        NEXT_PUBLIC_DEFAULT_CURRENCY: ${NEXT_PUBLIC_DEFAULT_CURRENCY:-DZD}
+        NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT: ${NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT:-quintal}
+    image: agropulse-app:latest
+    container_name: agropulse-app
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${APP_HOST_PORT:-4070}:4070"
+    environment:
+      NODE_ENV: production
+      PORT: "4070"
+      HOSTNAME: "0.0.0.0"
+      TZ: ${TZ:-Africa/Algiers}
+      # Docker-internal service discovery — NOT 127.0.0.1 (that would refer
+      # to the app container itself).
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME:?Set MONGO_APP_USERNAME in .env}:${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}@agropulse-mongo:27017/${MONGO_DATABASE:-agropulse}?authSource=${MONGO_DATABASE:-agropulse}
+      MONGODB_SERVER_SELECTION_TIMEOUT_MS: "5000"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      COOKIE_NAME: ${COOKIE_NAME:-agropulse_token}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-AgroPulse}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:4070}
+      NEXT_PUBLIC_DEFAULT_CURRENCY: ${NEXT_PUBLIC_DEFAULT_CURRENCY:-DZD}
+      NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT: ${NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT:-quintal}
+    depends_on:
+      agropulse-mongo:
+        condition: service_healthy
+    networks:
+      - agropulse-network
+    healthcheck:
+      # /api/health checks application liveness AND database connectivity.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4070/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  agropulse-mongo:
+    image: mongo:7.0
+    container_name: agropulse-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-agropulse}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?Set MONGO_APP_USERNAME in .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
+    volumes:
+      - agropulse_mongo_data:/data/db
+      - agropulse_mongo_config:/data/configdb
+      # First-initialization only (ignored once the data volume exists).
+      - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/10-mongo-init.js:ro
+    networks:
+      - agropulse-network
+    # No host port is published: MongoDB is reachable only on the private
+    # Docker network (do not expose it publicly).
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+networks:
+  agropulse-network:
+    name: agropulse-network
+    driver: bridge
+
+volumes:
+  agropulse_mongo_data:
+    name: agropulse_mongo_data
+  agropulse_mongo_config:
+    name: agropulse_mongo_config

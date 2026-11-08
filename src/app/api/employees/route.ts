@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { parseJsonBody, requireAuth, requireModuleWrite } from "@/lib/api-handler";
 import { canAssignUserRole } from "@/lib/permissions";
 import { jsonError, jsonSuccess } from "@/lib/api-response";
+import { audit } from "@/lib/audit";
 import { syncEmployeeUser } from "@/lib/employee-user";
 import { mapEmployee } from "@/lib/mappers";
 import { formatZodError, employeeSchema } from "@/lib/validations";
@@ -73,11 +74,25 @@ export const POST = requireModuleWrite("employees", async (request, _context, se
     email,
     username,
     phone,
+    jobTitle: data.jobTitle,
     role: data.role,
     status: data.status,
+    employmentType: data.employmentType,
+    startDate: data.startDate ? new Date(data.startDate) : undefined,
+    salaryType: data.salaryType,
+    salaryAmount: data.salaryAmount,
     assignedGreenhouse: data.assignedGreenhouse,
+    responsibilities: data.responsibilities,
     notes: data.notes,
     userId,
+  });
+
+  await audit({
+    session,
+    action: "create",
+    entity: "employee",
+    entityId: String(employee._id),
+    after: mapEmployee(employee),
   });
 
   return jsonSuccess(mapEmployee(employee), { status: 201 });

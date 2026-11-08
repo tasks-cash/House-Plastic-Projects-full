@@ -1,0 +1,31 @@
+# Dependencies & build artifacts
+node_modules
+.next
+.pnpm-store
+*.tsbuildinfo
+
+# Secrets and local environment — NEVER enter the build context
+.env
+.env.*
+!.env.example
+
+# Git / IDE / OS
+.git
+.github
+.vscode
+.idea
+.DS_Store
+
+# Docker files themselves (not needed inside the image)
+Dockerfile
+docker-compose*.yml
+docker
+
+# Local data, backups, docs, Android project
+db
+scripts
+docs
+android
+public/uploads
+*.log
+README.md

@@ -2,6 +2,7 @@
 
 import {
   canDelete,
+  canReadModule,
   canWrite,
   canWriteModule,
   type AppModule,
@@ -39,6 +40,7 @@ export function usePermissions() {
     roleLabel: user?.roleLabel,
     canWrite: role ? canWrite(role) : false,
     canDelete: role ? canDelete(role) : false,
+    canReadModule: (module: AppModule) => (role ? canReadModule(role, module) : false),
     canWriteModule: (module: AppModule) => (role ? canWriteModule(role, module) : false),
     canWritePage: (pathname: string) => {
       const pageModule = hrefToModule(pathname);
