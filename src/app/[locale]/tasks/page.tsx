@@ -21,8 +21,10 @@ import { useTranslatedOptions } from "@/hooks/useTranslatedOptions";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
 import type { MappedEmployee, MappedTask } from "@/lib/mappers";
 import { formatDateTime } from "@/lib/utils";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, MessageSquare } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { DiscussionPanel } from "@/components/chat/DiscussionPanel";
+import { useSession } from "@/hooks/useSession";
 
 function isoToDatetimeLocal(iso: string): string {
   if (!iso) return "";
@@ -43,6 +45,7 @@ const emptyForm = {
   description: "",
   assignedTo: "",
   assignedToId: "",
+  assignedToIds: [] as string[],
   greenhouse: "GH-A",
   priority: "medium",
   status: "pending",
@@ -64,6 +67,8 @@ export default function TasksPage() {
   const [priorityFilter, setPriorityFilter] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [discussionTask, setDiscussionTask] = useState<MappedTask | null>(null);
+  const { user: currentUser } = useSession();
   const [editing, setEditing] = useState<MappedTask | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MappedTask | null>(null);
   const [saving, setSaving] = useState(false);
@@ -173,6 +178,14 @@ export default function TasksPage() {
       header: t("common.actions"),
       render: (r) => (
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setDiscussionTask(r)}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+            title={t("tasksExtra.discussion")}
+          >
+            <MessageSquare className="h-4 w-4" />
+          </button>
           {canWrite && (
             <button
               type="button"
@@ -299,6 +312,21 @@ export default function TasksPage() {
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
         />
+
+        <Modal
+          isOpen={!!discussionTask}
+          onClose={() => setDiscussionTask(null)}
+          title={t("tasksExtra.discussion")}
+          size="lg"
+        >
+          {discussionTask && currentUser && (
+            <DiscussionPanel
+              kind="task"
+              relatedId={discussionTask.id}
+              currentUserId={currentUser.id}
+            />
+          )}
+        </Modal>
       </div>
     </DashboardLayout>
   );
@@ -335,6 +363,7 @@ function TaskFormModal({
         description: task.description,
         assignedTo: task.assignedTo,
         assignedToId: match?.id ?? "",
+        assignedToIds: task.assignedToIds ?? [],
         greenhouse: task.greenhouse,
         priority: task.priority,
         status: task.status,
@@ -370,6 +399,8 @@ function TaskFormModal({
     if (form.assignedToId) {
       payload.assignedToId = form.assignedToId;
     }
+    const extraIds = form.assignedToIds.filter((id) => id && id !== form.assignedToId);
+    payload.assignedToIds = extraIds;
 
     try {
       if (task) {
@@ -434,6 +465,28 @@ function TaskFormModal({
           options={employeeOptions}
           required
         />
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-zinc-300">
+            {t("tasksExtra.assignees")}
+          </label>
+          <select
+            multiple
+            value={form.assignedToIds}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                assignedToIds: Array.from(e.target.selectedOptions).map((o) => o.value),
+              })
+            }
+            className="h-24 w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+          >
+            {employeeOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <Select
           label={t("expenses.greenhouse")}
           value={form.greenhouse}

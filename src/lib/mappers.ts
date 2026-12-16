@@ -8,8 +8,11 @@ import {
   EMPLOYEE_STATUS_LABELS,
   EMPLOYMENT_TYPE_LABELS,
   EXPENSE_CATEGORY_LABELS,
+  EXPENSE_FREQUENCY_LABELS,
   EXPENSE_PAYMENT_STATUS_LABELS,
+  EXPENSE_TYPE_LABELS,
   GREENHOUSE_STATUS_LABELS,
+  NOTIFICATION_TYPE_LABELS,
   PAYMENT_KIND_LABELS,
   PAYMENT_METHOD_LABELS,
   REPORT_STATUS_LABELS,
@@ -20,6 +23,9 @@ import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   type CropCycleStatus,
+  type ExpenseFrequency,
+  type ExpenseType,
+  type NotificationType,
   type DebtCategory,
   type DebtDirection,
   type EmployeeRole,
@@ -46,8 +52,8 @@ import type { Types } from "mongoose";
 
 type DocWithId = {
   _id: Types.ObjectId | string;
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
 };
 
 function toId(doc: DocWithId): string {
@@ -173,8 +179,11 @@ export interface MappedDebt {
   date: string;
   person: string;
   contact: string;
-  category: DebtCategory;
+  category: string;
   categoryLabel: string;
+  categoryNameAr: string;
+  categoryNameEn: string;
+  categoryId: string;
   direction: DebtDirection;
   directionLabel: string;
   source: string;
@@ -197,7 +206,8 @@ export function mapDebt(doc: {
   date: Date | string;
   person: string;
   contact?: string;
-  category: DebtCategory;
+  category?: string;
+  categoryId?: Types.ObjectId | string;
   direction: DebtDirection;
   source: string;
   amount: number;
@@ -225,8 +235,11 @@ export function mapDebt(doc: {
     date: toIsoDate(doc.date),
     person: doc.person,
     contact: doc.contact ?? "",
-    category: doc.category,
-    categoryLabel: DEBT_CATEGORY_LABELS[doc.category] ?? doc.category,
+    category: doc.category ?? "other",
+    categoryLabel: DEBT_CATEGORY_LABELS[doc.category as DebtCategory] ?? doc.category ?? "other",
+    categoryNameAr: "",
+    categoryNameEn: "",
+    categoryId: doc.categoryId ? String(doc.categoryId) : "",
     direction: doc.direction,
     directionLabel: DEBT_DIRECTION_LABELS[doc.direction] ?? doc.direction,
     source: doc.source,
@@ -248,8 +261,16 @@ export function mapDebt(doc: {
 export interface MappedExpense {
   id: string;
   date: string;
-  category: ExpenseCategory;
+  category: string;
   categoryLabel: string;
+  /** Bilingual names of the configured category (may be empty for legacy rows). */
+  categoryNameAr: string;
+  categoryNameEn: string;
+  categoryId: string;
+  expenseType: ExpenseType;
+  expenseTypeLabel: string;
+  frequency: ExpenseFrequency;
+  frequencyLabel: string;
   isCapitalized: boolean;
   title: string;
   supplier: string;
@@ -264,6 +285,17 @@ export interface MappedExpense {
   greenhouseId: string;
   seasonId: string;
   cropCycleId: string;
+  employeeId: string;
+  responsibleEmployeeId: string;
+  approvedById: string;
+  receiptAttachmentId: string;
+  allocations: {
+    greenhouse: string;
+    greenhouseId: string;
+    method: string;
+    amount: number;
+    percent?: number;
+  }[];
   notes: string;
   cancelledAt?: string;
   cancelReason?: string;
@@ -272,9 +304,12 @@ export interface MappedExpense {
 export function mapExpense(doc: {
   _id: Types.ObjectId | string;
   date: Date | string;
-  category: ExpenseCategory;
+  category?: string;
+  categoryId?: Types.ObjectId | string;
+  expenseType?: ExpenseType;
+  frequency?: ExpenseFrequency;
   title: string;
-  supplier: string;
+  supplier?: string;
   amount: number;
   paid?: number;
   remaining?: number;
@@ -284,6 +319,17 @@ export function mapExpense(doc: {
   greenhouseId?: Types.ObjectId | string;
   seasonId?: Types.ObjectId | string;
   cropCycleId?: Types.ObjectId | string;
+  employeeId?: Types.ObjectId | string;
+  responsibleEmployeeId?: Types.ObjectId | string;
+  approvedById?: Types.ObjectId | string;
+  receiptAttachmentId?: Types.ObjectId | string;
+  allocations?: {
+    greenhouse?: string;
+    greenhouseId?: Types.ObjectId | string;
+    method?: string;
+    amount?: number;
+    percent?: number;
+  }[];
   notes?: string;
   cancelledAt?: Date;
   cancelReason?: string;
@@ -295,14 +341,26 @@ export function mapExpense(doc: {
   const remaining = doc.remaining ?? (payment === "debt" ? doc.amount : 0);
   const status: ExpensePaymentStatus =
     doc.status ?? (payment === "debt" ? "unpaid" : "paid");
+  const expenseType: ExpenseType = doc.expenseType ?? "operational";
+  const frequency: ExpenseFrequency = doc.frequency ?? "one_time";
   return {
     id: toId(doc),
     date: toIsoDate(doc.date),
-    category: doc.category,
-    categoryLabel: EXPENSE_CATEGORY_LABELS[doc.category] ?? doc.category,
-    isCapitalized: CAPITALIZED_EXPENSE_CATEGORIES.includes(doc.category),
+    category: doc.category ?? "other",
+    categoryLabel: EXPENSE_CATEGORY_LABELS[doc.category as ExpenseCategory] ?? doc.category ?? "other",
+    categoryNameAr: "",
+    categoryNameEn: "",
+    categoryId: doc.categoryId ? String(doc.categoryId) : "",
+    expenseType,
+    expenseTypeLabel: EXPENSE_TYPE_LABELS[expenseType] ?? expenseType,
+    frequency,
+    frequencyLabel: EXPENSE_FREQUENCY_LABELS[frequency] ?? frequency,
+    isCapitalized:
+      expenseType === "capital" ||
+      (!doc.expenseType &&
+        CAPITALIZED_EXPENSE_CATEGORIES.includes(doc.category as ExpenseCategory)),
     title: doc.title,
-    supplier: doc.supplier,
+    supplier: doc.supplier ?? "",
     amount: doc.amount,
     paid,
     remaining,
@@ -314,6 +372,19 @@ export function mapExpense(doc: {
     greenhouseId: doc.greenhouseId ? String(doc.greenhouseId) : "",
     seasonId: doc.seasonId ? String(doc.seasonId) : "",
     cropCycleId: doc.cropCycleId ? String(doc.cropCycleId) : "",
+    employeeId: doc.employeeId ? String(doc.employeeId) : "",
+    responsibleEmployeeId: doc.responsibleEmployeeId
+      ? String(doc.responsibleEmployeeId)
+      : "",
+    approvedById: doc.approvedById ? String(doc.approvedById) : "",
+    receiptAttachmentId: doc.receiptAttachmentId ? String(doc.receiptAttachmentId) : "",
+    allocations: (doc.allocations ?? []).map((a) => ({
+      greenhouse: a.greenhouse ?? "",
+      greenhouseId: a.greenhouseId ? String(a.greenhouseId) : "",
+      method: a.method ?? "amount",
+      amount: a.amount ?? 0,
+      percent: a.percent,
+    })),
     notes: doc.notes ?? "",
     cancelledAt: doc.cancelledAt ? toIsoDateTime(doc.cancelledAt) : undefined,
     cancelReason: doc.cancelReason ?? "",
@@ -340,6 +411,8 @@ export interface MappedEmployee {
   assignedGreenhouse: string;
   responsibilities: string;
   notes: string;
+  /** Linked application account (User id) — empty when no login exists. */
+  userId: string;
   dailyTasksCount?: number;
   lastActivity?: string;
 }
@@ -361,6 +434,7 @@ export function mapEmployee(
     assignedGreenhouse?: string;
     responsibilities?: string;
     notes?: string;
+    userId?: Types.ObjectId | string;
     updatedAt?: Date;
   },
   extras?: { dailyTasksCount?: number }
@@ -387,6 +461,7 @@ export function mapEmployee(
     assignedGreenhouse: doc.assignedGreenhouse ?? "",
     responsibilities: doc.responsibilities ?? "",
     notes: doc.notes ?? "",
+    userId: doc.userId ? String(doc.userId) : "",
     dailyTasksCount: extras?.dailyTasksCount ?? 0,
     lastActivity: doc.updatedAt ? toIsoDateTime(doc.updatedAt) : undefined,
   };
@@ -400,6 +475,7 @@ export interface MappedTask {
   categoryLabel: string;
   assignedTo: string;
   assignedToId: string;
+  assignedToIds: string[];
   greenhouse: string;
   seasonId: string;
   priority: TaskPriority;
@@ -420,6 +496,7 @@ export function mapTask(doc: {
   category?: TaskCategory;
   assignedTo: string;
   assignedToId?: Types.ObjectId | string;
+  assignedToIds?: (Types.ObjectId | string)[];
   greenhouse: string;
   seasonId?: Types.ObjectId | string;
   priority: TaskPriority;
@@ -441,6 +518,7 @@ export function mapTask(doc: {
     categoryLabel: TASK_CATEGORY_LABELS[category] ?? category,
     assignedTo: doc.assignedTo,
     assignedToId: doc.assignedToId ? String(doc.assignedToId) : "",
+    assignedToIds: (doc.assignedToIds ?? []).map((id) => String(id)),
     greenhouse: doc.greenhouse,
     seasonId: doc.seasonId ? String(doc.seasonId) : "",
     priority: doc.priority,
@@ -730,4 +808,193 @@ export function mapUnit(doc: {
   isActive: boolean;
 }): MappedUnit {
   return { id: toId(doc), name: doc.name, isActive: doc.isActive };
+}
+
+export interface MappedExpenseCategory {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  description: string;
+  code: string;
+  parentId: string;
+  isActive: boolean;
+  order: number;
+  legacyKey: string;
+  usageCount: number;
+  createdAt: string;
+}
+
+export function mapExpenseCategory(
+  doc: {
+    _id: Types.ObjectId | string;
+    nameAr: string;
+    nameEn: string;
+    description?: string;
+    code?: string;
+    parentId?: Types.ObjectId | string;
+    isActive: boolean;
+    order?: number;
+    legacyKey?: string;
+    createdAt?: Date | string;
+  },
+  usageCount = 0
+): MappedExpenseCategory {
+  return {
+    id: toId(doc),
+    nameAr: doc.nameAr,
+    nameEn: doc.nameEn,
+    description: doc.description ?? "",
+    code: doc.code ?? "",
+    parentId: doc.parentId ? String(doc.parentId) : "",
+    isActive: doc.isActive,
+    order: doc.order ?? 0,
+    legacyKey: doc.legacyKey ?? "",
+    usageCount,
+    createdAt: doc.createdAt ? toIsoDateTime(doc.createdAt) : "",
+  };
+}
+
+export interface MappedDebtCategory {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  description: string;
+  code: string;
+  direction: string;
+  parentId: string;
+  isActive: boolean;
+  order: number;
+  legacyKey: string;
+  usageCount: number;
+  createdAt: string;
+}
+
+export function mapDebtCategory(
+  doc: {
+    _id: Types.ObjectId | string;
+    nameAr: string;
+    nameEn: string;
+    description?: string;
+    code?: string;
+    direction?: string;
+    parentId?: Types.ObjectId | string;
+    isActive: boolean;
+    order?: number;
+    legacyKey?: string;
+    createdAt?: Date | string;
+  },
+  usageCount = 0
+): MappedDebtCategory {
+  return {
+    id: toId(doc),
+    nameAr: doc.nameAr,
+    nameEn: doc.nameEn,
+    description: doc.description ?? "",
+    code: doc.code ?? "",
+    direction: doc.direction ?? "both",
+    parentId: doc.parentId ? String(doc.parentId) : "",
+    isActive: doc.isActive,
+    order: doc.order ?? 0,
+    legacyKey: doc.legacyKey ?? "",
+    usageCount,
+    createdAt: doc.createdAt ? toIsoDateTime(doc.createdAt) : "",
+  };
+}
+
+export interface MappedMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  attachments: {
+    attachmentId: string;
+    filename: string;
+    mimeType: string;
+    size: number;
+    kind: string;
+  }[];
+  replyToId: string;
+  editedAt?: string;
+  deletedAt?: string;
+  createdAt: string;
+}
+
+export function mapMessage(doc: {
+  _id: Types.ObjectId | string;
+  conversationId: Types.ObjectId | string;
+  senderId: Types.ObjectId | string;
+  senderName?: string;
+  body?: string;
+  attachments?: {
+    attachmentId: Types.ObjectId | string;
+    filename: string;
+    mimeType?: string;
+    size?: number;
+    kind?: string;
+  }[];
+  replyToId?: Types.ObjectId | string;
+  editedAt?: Date;
+  deletedAt?: Date;
+  createdAt: Date | string;
+}): MappedMessage {
+  return {
+    id: toId(doc),
+    conversationId: String(doc.conversationId),
+    senderId: String(doc.senderId),
+    senderName: doc.senderName ?? "",
+    body: doc.deletedAt ? "" : doc.body ?? "",
+    attachments: (doc.attachments ?? []).map((a) => ({
+      attachmentId: String(a.attachmentId),
+      filename: a.filename,
+      mimeType: a.mimeType ?? "",
+      size: a.size ?? 0,
+      kind: a.kind ?? "file",
+    })),
+    replyToId: doc.replyToId ? String(doc.replyToId) : "",
+    editedAt: doc.editedAt ? toIsoDateTime(doc.editedAt) : undefined,
+    deletedAt: doc.deletedAt ? toIsoDateTime(doc.deletedAt) : undefined,
+    createdAt: toIsoDateTime(doc.createdAt),
+  };
+}
+
+export interface MappedNotification {
+  id: string;
+  type: NotificationType;
+  typeLabel: string;
+  title: string;
+  body: string;
+  conversationId: string;
+  taskId: string;
+  reportId: string;
+  messageId: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export function mapNotification(doc: {
+  _id: Types.ObjectId | string;
+  type: NotificationType;
+  title: string;
+  body?: string;
+  conversationId?: Types.ObjectId | string;
+  taskId?: Types.ObjectId | string;
+  reportId?: Types.ObjectId | string;
+  messageId?: Types.ObjectId | string;
+  isRead: boolean;
+  createdAt: Date | string;
+}): MappedNotification {
+  return {
+    id: toId(doc),
+    type: doc.type,
+    typeLabel: NOTIFICATION_TYPE_LABELS[doc.type] ?? doc.type,
+    title: doc.title,
+    body: doc.body ?? "",
+    conversationId: doc.conversationId ? String(doc.conversationId) : "",
+    taskId: doc.taskId ? String(doc.taskId) : "",
+    reportId: doc.reportId ? String(doc.reportId) : "",
+    messageId: doc.messageId ? String(doc.messageId) : "",
+    isRead: doc.isRead,
+    createdAt: toIsoDateTime(doc.createdAt),
+  };
 }

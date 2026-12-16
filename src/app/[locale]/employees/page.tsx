@@ -20,7 +20,8 @@ import { useTranslatedOptions } from "@/hooks/useTranslatedOptions";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
 import type { MappedEmployee } from "@/lib/mappers";
 import { formatDateTime } from "@/lib/utils";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, MessageSquare, UserCircle2 } from "lucide-react";
+import { useRouter } from "@/i18n/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 const emptyForm = {
@@ -48,6 +49,39 @@ export default function EmployeesPage() {
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [profileEmployee, setProfileEmployee] = useState<MappedEmployee | null>(null);
+  const [profileData, setProfileData] = useState<Record<string, unknown> | null>(null);
+  const router = useRouter();
+
+  /** Open (or create) a direct conversation and jump to Messages. */
+  const sendMessage = async (employee: MappedEmployee) => {
+    if (!employee.userId) {
+      showToast(t("chat.noAccount"), "error");
+      return;
+    }
+    try {
+      await apiPost("/api/conversations", {
+        type: "private",
+        memberUserIds: [employee.userId],
+      });
+      router.push("/messages");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t("chat.createFailed"), "error");
+    }
+  };
+
+  const openProfile = async (employee: MappedEmployee) => {
+    setProfileEmployee(employee);
+    setProfileData(null);
+    try {
+      const data = await apiGet<Record<string, unknown>>(
+        `/api/employees/${employee.id}/overview`
+      );
+      setProfileData(data);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t("employeesExtra.overviewFailed"), "error");
+    }
+  };
   const [editing, setEditing] = useState<MappedEmployee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MappedEmployee | null>(null);
   const [saving, setSaving] = useState(false);
@@ -134,6 +168,22 @@ export default function EmployeesPage() {
       header: t("common.actions"),
       render: (r) => (
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void openProfile(r)}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+            title={t("employeesExtra.viewProfile")}
+          >
+            <UserCircle2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void sendMessage(r)}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+            title={t("employeesExtra.sendMessage")}
+          >
+            <MessageSquare className="h-4 w-4" />
+          </button>
           {canWrite && (
             <button
               type="button"
@@ -248,8 +298,114 @@ export default function EmployeesPage() {
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
         />
+
+        <Modal
+          isOpen={!!profileEmployee}
+          onClose={() => setProfileEmployee(null)}
+          title={t("employeesExtra.profile")}
+          size="lg"
+        >
+          {profileEmployee && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-zinc-800 bg-zinc-800/40 p-4">
+                <p className="text-lg font-semibold text-white">{profileEmployee.name}</p>
+                <p className="text-sm text-zinc-400">
+                  {profileEmployee.jobTitle} · {profileEmployee.statusLabel}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {profileEmployee.userId
+                    ? t("employeesExtra.accountActive")
+                    : t("employeesExtra.noAccount")}
+                </p>
+              </div>
+              {!profileData ? (
+                <div className="flex justify-center py-6">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-400" />
+                </div>
+              ) : (
+                <OverviewSections data={profileData} />
+              )}
+            </div>
+          )}
+        </Modal>
       </div>
     </DashboardLayout>
+  );
+}
+
+interface OverviewData {
+  counts?: Record<string, number>;
+  canSeeMoney?: boolean;
+  tasks?: { id: string; title: string; statusLabel: string }[];
+  reports?: { id: string; title: string; date: string }[];
+  expenses?: { id: string; title: string; amount: number }[];
+  salaryPayments?: { id: string; amount: number; date: string }[];
+}
+
+function OverviewSections({ data }: { data: Record<string, unknown> }) {
+  const t = useTranslations();
+  const overview = data as unknown as OverviewData;
+  const counts = overview.counts ?? {};
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex flex-wrap gap-2">
+        <span className="rounded-lg bg-zinc-800 px-3 py-1.5 text-zinc-300">
+          {t("employeesExtra.relatedTasks")}: {counts.tasks ?? 0}
+        </span>
+        <span className="rounded-lg bg-zinc-800 px-3 py-1.5 text-zinc-300">
+          {t("employeesExtra.relatedReports")}: {counts.reports ?? 0}
+        </span>
+        {overview.canSeeMoney && (
+          <>
+            <span className="rounded-lg bg-zinc-800 px-3 py-1.5 text-zinc-300">
+              {t("employeesExtra.relatedExpenses")}: {counts.expenses ?? 0}
+            </span>
+            <span className="rounded-lg bg-zinc-800 px-3 py-1.5 text-zinc-300">
+              {t("employeesExtra.salaryPayments")}: {counts.salaryPayments ?? 0}
+            </span>
+          </>
+        )}
+      </div>
+      {(overview.tasks ?? []).length > 0 && (
+        <div>
+          <p className="mb-1 font-medium text-zinc-300">{t("employeesExtra.relatedTasks")}</p>
+          <ul className="space-y-1 text-zinc-400">
+            {(overview.tasks ?? []).slice(0, 5).map((task) => (
+              <li key={task.id} className="flex justify-between rounded-lg bg-zinc-800/40 px-3 py-1.5">
+                <span className="truncate">{task.title}</span>
+                <span className="text-xs text-zinc-500">{task.statusLabel}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(overview.reports ?? []).length > 0 && (
+        <div>
+          <p className="mb-1 font-medium text-zinc-300">{t("employeesExtra.relatedReports")}</p>
+          <ul className="space-y-1 text-zinc-400">
+            {(overview.reports ?? []).slice(0, 5).map((report) => (
+              <li key={report.id} className="flex justify-between rounded-lg bg-zinc-800/40 px-3 py-1.5">
+                <span className="truncate">{report.title || report.date.slice(0, 10)}</span>
+                <span className="text-xs text-zinc-500">{report.date.slice(0, 10)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {overview.canSeeMoney && (overview.expenses ?? []).length > 0 && (
+        <div>
+          <p className="mb-1 font-medium text-zinc-300">{t("employeesExtra.relatedExpenses")}</p>
+          <ul className="space-y-1 text-zinc-400">
+            {(overview.expenses ?? []).slice(0, 5).map((expense) => (
+              <li key={expense.id} className="flex justify-between rounded-lg bg-zinc-800/40 px-3 py-1.5">
+                <span className="truncate">{expense.title}</span>
+                <span className="text-xs text-zinc-500">{expense.amount}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -5,12 +5,16 @@ import {
   buildDashboardSummary,
   type DashboardPeriod,
 } from "@/lib/dashboard";
+import Conversation from "@/models/Conversation";
+import Message from "@/models/Message";
+import Notification from "@/models/Notification";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Dashboard summary with server-side aggregation (period filters, season and
- * greenhouse scoping, role-gated financial visibility).
+ * greenhouse scoping, role-gated financial visibility). Communications
+ * counts are scoped strictly to the requesting user.
  */
 export const GET = requireModuleRead(
   "dashboard",
@@ -24,6 +28,39 @@ export const GET = requireModuleRead(
       greenhouse: searchParams.get("greenhouse"),
       role: session.role,
     });
-    return jsonSuccess(summary);
+
+    // Communications overview — unread counts for THIS user only.
+    const myConversations = await Conversation.find({
+      "members.userId": session.userId,
+      isArchived: false,
+    })
+      .select("members")
+      .lean();
+    let unreadMessages = 0;
+    for (const c of myConversations) {
+      const member = (
+        c.members as { userId: unknown; lastReadAt?: Date }[]
+      ).find((m) => String(m.userId) === session.userId);
+      const filter: Record<string, unknown> = {
+        conversationId: c._id,
+        senderId: { $ne: session.userId },
+        deletedAt: null,
+      };
+      if (member?.lastReadAt) filter.createdAt = { $gt: member.lastReadAt };
+      unreadMessages += await Message.countDocuments(filter);
+    }
+    const unreadNotifications = await Notification.countDocuments({
+      userId: session.userId,
+      isRead: false,
+    });
+
+    return jsonSuccess({
+      ...summary,
+      communications: {
+        unreadMessages,
+        unreadNotifications,
+        conversationCount: myConversations.length,
+      },
+    });
   }
 );

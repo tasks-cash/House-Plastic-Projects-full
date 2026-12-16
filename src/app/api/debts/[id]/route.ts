@@ -50,12 +50,16 @@ export const PUT = requireModuleWrite("debts", async (request: NextRequest, cont
 
   if (data.date) debt.date = new Date(data.date);
   if (data.person !== undefined) debt.person = data.person;
-  if (data.category !== undefined) debt.category = data.category;
+  if (data.category !== undefined && data.category !== "") debt.category = data.category;
+  if (data.categoryId !== undefined) debt.categoryId = data.categoryId as never;
   if (data.direction !== undefined) debt.direction = data.direction;
   if (data.source !== undefined) debt.source = data.source;
   if (data.amount !== undefined) debt.amount = data.amount;
   if (data.paid !== undefined) debt.paid = data.paid;
   if (data.notes !== undefined) debt.notes = data.notes;
+  if (data.relatedSaleId !== undefined) debt.relatedSaleId = data.relatedSaleId as never;
+  if (data.relatedExpenseId !== undefined) debt.relatedExpenseId = data.relatedExpenseId as never;
+  if (data.seasonId !== undefined) debt.seasonId = data.seasonId as never;
   if (data.dueDate !== undefined) {
     debt.dueDate = data.dueDate ? new Date(data.dueDate) : undefined;
   }

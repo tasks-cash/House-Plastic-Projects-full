@@ -25,6 +25,14 @@ function hrefToModule(href: string): AppModule | null {
   if (normalized.startsWith("/employees")) return "employees";
   if (normalized.startsWith("/tasks")) return "tasks";
   if (normalized.startsWith("/daily-reports")) return "daily-reports";
+  if (normalized.startsWith("/messages")) return "messages";
+  if (normalized.startsWith("/notifications")) return "notifications";
+  if (normalized.startsWith("/greenhouses")) return "greenhouses";
+  if (normalized.startsWith("/seasons")) return "seasons";
+  if (normalized.startsWith("/crop-cycles")) return "crop-cycles";
+  if (normalized.startsWith("/expense-categories")) return "expense-categories";
+  if (normalized.startsWith("/debt-categories")) return "debt-categories";
+  if (normalized.startsWith("/import")) return "import";
   return null;
 }
 

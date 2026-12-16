@@ -3,6 +3,8 @@
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { RoleBadge } from "@/components/ui/RoleBadge";
 import { useSession } from "@/hooks/useSession";
+import { useUnreadCounts } from "@/hooks/useUnreadCounts";
+import { Link } from "@/i18n/navigation";
 import { Menu, Bell, User } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -14,6 +16,7 @@ interface TopbarProps {
 export function Topbar({ title, onMenuClick }: TopbarProps) {
   const { user } = useSession();
   const t = useTranslations();
+  const { counts } = useUnreadCounts();
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
@@ -33,14 +36,20 @@ export function Topbar({ title, onMenuClick }: TopbarProps) {
         <div className="lg:hidden">
           <LanguageSwitcher compact />
         </div>
-        <button
-          type="button"
+        <Link
+          href="/notifications"
           className="relative rounded-xl p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
           aria-label={t("common.notifications")}
         >
           <Bell className="h-5 w-5" />
-          <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500" />
-        </button>
+          {counts.notifications > 0 ? (
+            <span className="absolute end-0.5 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">
+              {counts.notifications > 99 ? "99+" : counts.notifications}
+            </span>
+          ) : (
+            <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500" />
+          )}
+        </Link>
         <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-2 py-1.5 sm:px-3">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20">
             <User className="h-4 w-4 text-emerald-400" />

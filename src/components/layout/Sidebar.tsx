@@ -25,8 +25,12 @@ import {
   CalendarRange,
   Upload,
   UserCircle2,
+  MessageSquare,
+  Tags,
+  Tag,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useUnreadCounts } from "@/hooks/useUnreadCounts";
 
 const navItems = [
   { href: "/dashboard", key: "nav.dashboard", icon: LayoutDashboard, module: "dashboard" },
@@ -36,9 +40,12 @@ const navItems = [
   { href: "/employees", key: "nav.employees", icon: Users, module: "employees" },
   { href: "/tasks", key: "nav.tasks", icon: ListTodo, module: "tasks" },
   { href: "/daily-reports", key: "nav.dailyReports", icon: FileText, module: "daily-reports" },
+  { href: "/messages", key: "nav.messages", icon: MessageSquare, module: "messages" },
   { href: "/greenhouses", key: "nav.greenhouses", icon: Warehouse, module: "greenhouses" },
   { href: "/seasons", key: "nav.seasons", icon: CalendarRange, module: "seasons" },
   { href: "/crop-cycles", key: "nav.cropCycles", icon: Sprout, module: "crop-cycles" },
+  { href: "/expense-categories", key: "nav.expenseCategories", icon: Tags, module: "expense-categories" },
+  { href: "/debt-categories", key: "nav.debtCategories", icon: Tag, module: "debt-categories" },
   { href: "/import", key: "nav.import", icon: Upload, module: "import" },
 ] as const;
 
@@ -55,6 +62,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { canReadModule } = usePermissions();
   const t = useTranslations();
   const isRtl = isRtlLocale(locale);
+  const { counts: unreadCounts } = useUnreadCounts();
 
   const handleLogout = async () => {
     try {
@@ -120,6 +128,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             .filter((item) => canReadModule(item.module))
             .map(({ href, key, icon: Icon }) => {
               const isActive = pathname === href;
+              const badge =
+                href === "/messages" && unreadCounts.messages > 0
+                  ? unreadCounts.messages
+                  : href === "/tasks" && unreadCounts.notifications > 0
+                    ? unreadCounts.notifications
+                    : 0;
               return (
                 <Link
                   key={href}
@@ -138,7 +152,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       isActive ? "text-emerald-400" : "text-zinc-500"
                     )}
                   />
-                  {t(key)}
+                  <span className="flex-1">{t(key)}</span>
+                  {badge > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-white">
+                      {badge > 99 ? "99+" : badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}

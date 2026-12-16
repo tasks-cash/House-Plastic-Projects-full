@@ -28,6 +28,7 @@ const emptyForm = {
   date: new Date().toISOString().slice(0, 10),
   person: "",
   category: "investment",
+  categoryId: "",
   direction: "we_owe",
   source: "",
   amount: "",
@@ -212,6 +213,46 @@ export default function DebtsPage() {
           }
         />
 
+        {/* Quick tabs: receivables vs payables and payment state */}
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { key: "", label: t("debtsExtra.allDebts"), type: "direction" },
+              { key: "owed_to_us", label: t("debtsExtra.customerDebts"), type: "direction" },
+              { key: "we_owe", label: t("debtsExtra.supplierDebts"), type: "direction" },
+              { key: "paid", label: t("debtsExtra.paidTab"), type: "status" },
+              { key: "active", label: t("debtsExtra.unpaidTab"), type: "status" },
+              { key: "overdue", label: t("debtsExtra.overdueTab"), type: "status" },
+            ] as { key: string; label: string; type: "direction" | "status" }[]
+          ).map((tab) => {
+            const active =
+              tab.type === "direction"
+                ? directionFilter === tab.key && !(tab.key === "" && statusFilter)
+                : statusFilter === tab.key;
+            return (
+              <button
+                key={`${tab.type}:${tab.key}`}
+                type="button"
+                onClick={() => {
+                  if (tab.type === "direction") {
+                    setDirectionFilter(tab.key);
+                    setStatusFilter("");
+                  } else {
+                    setStatusFilter(tab.key === statusFilter ? "" : tab.key);
+                  }
+                }}
+                className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                  active
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "border border-zinc-800 text-zinc-400 hover:bg-zinc-800"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex flex-col gap-4 lg:flex-row">
           <VoiceSearchInput
             page="debts"
@@ -315,6 +356,26 @@ function DebtFormModal({
   const { debtCategoryOptions, debtDirectionOptions } = useTranslatedOptions();
   const { showToast } = useToast();
   const [form, setForm] = useState(emptyForm);
+  const [dbCategories, setDbCategories] = useState<
+    { id: string; nameAr: string; nameEn: string; isActive: boolean }[]
+  >([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    apiGet<{ id: string; nameAr: string; nameEn: string; isActive: boolean }[]>(
+      "/api/debt-categories"
+    )
+      .then((data) => setDbCategories(data.filter((c) => c.isActive)))
+      .catch(() => setDbCategories([]));
+  }, [isOpen]);
+
+  const categoryOptions = [
+    ...dbCategories.map((c) => ({
+      value: `cat:${c.id}`,
+      label: `${c.nameEn} / ${c.nameAr}`,
+    })),
+    ...debtCategoryOptions,
+  ];
 
   useEffect(() => {
     if (!isOpen) return;
@@ -322,7 +383,8 @@ function DebtFormModal({
       setForm({
         date: debt.date,
         person: debt.person,
-        category: debt.category,
+        category: debt.categoryId ? `cat:${debt.categoryId}` : debt.category,
+        categoryId: debt.categoryId,
         direction: debt.direction,
         source: debt.source,
         amount: String(debt.amount),
@@ -339,10 +401,12 @@ function DebtFormModal({
     e.preventDefault();
     setSaving(true);
 
+    const isCustom = form.category.startsWith("cat:");
     const payload = {
       date: form.date,
       person: form.person,
-      category: form.category,
+      category: isCustom ? "" : form.category,
+      categoryId: isCustom ? form.category.slice(4) : undefined,
       direction: form.direction,
       source: form.source,
       amount: Number(form.amount),
@@ -404,7 +468,7 @@ function DebtFormModal({
           label={t("debts.category")}
           value={form.category}
           onChange={(e) => setForm({ ...form, category: e.target.value })}
-          options={debtCategoryOptions}
+          options={categoryOptions}
         />
         <Select
           label={t("debts.direction")}

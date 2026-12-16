@@ -20,8 +20,10 @@ import { useTranslatedOptions } from "@/hooks/useTranslatedOptions";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
 import type { MappedDailyReport, MappedEmployee } from "@/lib/mappers";
 import { formatDate } from "@/lib/utils";
-import { AlertTriangle, Camera, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Camera, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { DiscussionPanel } from "@/components/chat/DiscussionPanel";
+import { useSession } from "@/hooks/useSession";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -46,6 +48,8 @@ export default function DailyReportsPage() {
   const canWrite = canWriteModule("daily-reports");
   const [reports, setReports] = useState<MappedDailyReport[]>([]);
   const [employees, setEmployees] = useState<MappedEmployee[]>([]);
+  const [discussionReport, setDiscussionReport] = useState<MappedDailyReport | null>(null);
+  const { user: currentUser } = useSession();
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -187,6 +191,14 @@ export default function DailyReportsPage() {
       header: t("common.actions"),
       render: (r) => (
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setDiscussionReport(r)}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+            title={t("reportsExtra.discussion")}
+          >
+            <MessageSquare className="h-4 w-4" />
+          </button>
           {canWrite && (
             <button
               type="button"
@@ -319,6 +331,21 @@ export default function DailyReportsPage() {
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
         />
+
+        <Modal
+          isOpen={!!discussionReport}
+          onClose={() => setDiscussionReport(null)}
+          title={t("reportsExtra.discussion")}
+          size="lg"
+        >
+          {discussionReport && currentUser && (
+            <DiscussionPanel
+              kind="report"
+              relatedId={discussionReport.id}
+              currentUserId={currentUser.id}
+            />
+          )}
+        </Modal>
       </div>
     </DashboardLayout>
   );

@@ -15,7 +15,11 @@ export type AppModule =
   | "payments"
   | "reports"
   | "import"
-  | "audit";
+  | "audit"
+  | "expense-categories"
+  | "debt-categories"
+  | "messages"
+  | "notifications";
 
 const READ_ROLES: UserRole[] = [
   "owner",
@@ -28,7 +32,8 @@ const READ_ROLES: UserRole[] = [
 
 /**
  * Workers only see operational modules — financial records (sales, debts,
- * expenses, payments, reports) require explicit authorization.
+ * expenses, payments, reports) require explicit authorization. Work
+ * communication (messages, notifications) is available to every employee.
  */
 const WORKER_READ_MODULES: AppModule[] = [
   "dashboard",
@@ -38,6 +43,8 @@ const WORKER_READ_MODULES: AppModule[] = [
   "seasons",
   "crop-cycles",
   "products",
+  "messages",
+  "notifications",
 ];
 
 /** Daily operations modules managers may create/update */
@@ -52,10 +59,12 @@ const MANAGER_WRITE_MODULES: AppModule[] = [
   "crop-cycles",
   "payments",
   "dashboard",
+  "expense-categories",
+  "debt-categories",
 ];
 
-/** Workers may submit their own daily reports. */
-const WORKER_WRITE_MODULES: AppModule[] = ["daily-reports"];
+/** Workers may submit their own daily reports and use work communication. */
+const WORKER_WRITE_MODULES: AppModule[] = ["daily-reports", "messages", "notifications"];
 
 /** Only owner and admin may delete records */
 const DELETE_ROLES: UserRole[] = ["owner", "admin"];

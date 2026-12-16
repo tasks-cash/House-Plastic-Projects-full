@@ -1,8 +1,6 @@
 import {
-  DEBT_CATEGORIES,
   DEBT_DIRECTIONS,
   DEBT_STATUSES,
-  type DebtCategory,
   type DebtDirection,
   type DebtStatus,
 } from "@/lib/constants";
@@ -12,7 +10,10 @@ export interface IDebt extends Document {
   date: Date;
   person: string;
   contact: string;
-  category: DebtCategory;
+  /** Legacy category key (plain string so historical records stay readable). */
+  category: string;
+  /** Custom category reference (DebtCategory collection) — optional. */
+  categoryId?: Types.ObjectId;
   direction: DebtDirection;
   source: string;
   amount: number;
@@ -36,7 +37,10 @@ const DebtSchema = new Schema<IDebt>(
     date: { type: Date, required: true },
     person: { type: String, required: true, trim: true },
     contact: { type: String, trim: true, default: "" },
-    category: { type: String, enum: DEBT_CATEGORIES, required: true },
+    // Plain string (not enum) so historical records never need invented values
+    // and custom categories are not blocked by a fixed list.
+    category: { type: String, trim: true, default: "other" },
+    categoryId: { type: Schema.Types.ObjectId, ref: "DebtCategory" },
     direction: { type: String, enum: DEBT_DIRECTIONS, required: true },
     source: { type: String, required: true, trim: true },
     amount: { type: Number, required: true, min: 0 },
@@ -59,6 +63,7 @@ DebtSchema.index({ date: -1 });
 DebtSchema.index({ direction: 1 });
 DebtSchema.index({ status: 1 });
 DebtSchema.index({ person: 1 });
+DebtSchema.index({ categoryId: 1 });
 
 const Debt: Model<IDebt> =
   mongoose.models.Debt ?? mongoose.model<IDebt>("Debt", DebtSchema);

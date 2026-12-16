@@ -32,6 +32,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# database backups (contain live data — never commit)
+/db/backups/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

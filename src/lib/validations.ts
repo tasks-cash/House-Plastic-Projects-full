@@ -1,14 +1,16 @@
 import { z } from "zod";
 import {
+  ALLOCATION_METHODS,
+  CONVERSATION_TYPES,
   CROP_CYCLE_STATUSES,
-  DEBT_CATEGORIES,
   DEBT_DIRECTIONS,
   DEBT_STATUSES,
   EMPLOYEE_ROLES,
   EMPLOYEE_STATUSES,
   EMPLOYMENT_TYPES,
-  EXPENSE_CATEGORIES,
+  EXPENSE_FREQUENCIES,
   EXPENSE_PAYMENT_STATUSES,
+  EXPENSE_TYPES,
   GREENHOUSE_STATUSES,
   LOGIN_METHODS,
   PAYMENT_KINDS,
@@ -111,7 +113,9 @@ export const debtSchema = z.object({
   date: dateString,
   person: z.string().min(1, "Person is required").max(200),
   contact: z.string().max(50).optional().default(""),
-  category: z.enum(DEBT_CATEGORIES),
+  /** Legacy key kept for backward compatibility (plain string). */
+  category: z.string().max(60).optional().default(""),
+  categoryId: objectIdString,
   direction: z.enum(DEBT_DIRECTIONS),
   source: z.string().min(1, "Source is required").max(300),
   amount: positiveNumber,
@@ -131,9 +135,13 @@ export const debtUpdateSchema = debtSchema.partial().extend({
 export type DebtInput = z.infer<typeof debtSchema>;
 export type DebtUpdateInput = z.infer<typeof debtUpdateSchema>;
 
-export const expenseSchema = z.object({
+export const expenseBaseSchema = z.object({
   date: dateString,
-  category: z.enum(EXPENSE_CATEGORIES),
+  /** Legacy key kept for backward compatibility (plain string). */
+  category: z.string().max(60).optional().default(""),
+  categoryId: objectIdString,
+  expenseType: z.enum(EXPENSE_TYPES).optional().default("operational"),
+  frequency: z.enum(EXPENSE_FREQUENCIES).optional().default("one_time"),
   title: z.string().min(1, "Title is required").max(300),
   supplier: z.string().max(200).optional().default(""),
   amount: positiveNumber,
@@ -144,10 +152,49 @@ export const expenseSchema = z.object({
   greenhouseId: objectIdString,
   seasonId: objectIdString,
   cropCycleId: objectIdString,
+  employeeId: objectIdString,
+  responsibleEmployeeId: objectIdString,
+  approvedById: objectIdString,
+  receiptAttachmentId: objectIdString,
+  allocations: z
+    .array(
+      z.object({
+        greenhouse: z.string().max(120).optional().default(""),
+        greenhouseId: objectIdString,
+        method: z.enum(ALLOCATION_METHODS).default("amount"),
+        amount: nonNegativeNumber.default(0),
+        percent: z.coerce.number().min(0).max(100).optional(),
+      })
+    )
+    .max(50)
+    .optional()
+    .default([]),
   notes: z.string().max(2000).optional().default(""),
 });
 
-export const expenseUpdateSchema = expenseSchema.partial().extend({
+export const expenseSchema = expenseBaseSchema
+  .refine((data) => Boolean(data.categoryId || data.category), {
+    message: "Category is required",
+    path: ["categoryId"],
+  })
+  .refine((data) => data.paid === undefined || data.paid <= data.amount, {
+    message: "Paid amount cannot exceed the total amount",
+    path: ["paid"],
+  })
+  .refine(
+    (data) =>
+      !data.allocations ||
+      data.allocations.length === 0 ||
+      Math.abs(
+        data.allocations.reduce((sum, a) => sum + (a.amount ?? 0), 0) - data.amount
+      ) < 0.01,
+    {
+      message: "Allocation amounts must reconcile to the expense total",
+      path: ["allocations"],
+    }
+  );
+
+export const expenseUpdateSchema = expenseBaseSchema.partial().extend({
   id: objectIdString,
 });
 
@@ -248,6 +295,8 @@ export const taskSchema = z.object({
   category: z.enum(TASK_CATEGORIES).optional().default("other"),
   assignedTo: z.string().min(1, "Assignee is required").max(200),
   assignedToId: objectIdString,
+  /** One task may be assigned to multiple employees. */
+  assignedToIds: z.array(objectIdString.unwrap()).max(50).optional().default([]),
   greenhouse: z.string().min(1, "Greenhouse is required").max(120),
   greenhouseId: objectIdString,
   seasonId: objectIdString,
@@ -296,6 +345,7 @@ export const dailyReportReviewSchema = z.object({
 
 export const dailyReportUpdateSchema = dailyReportSchema.partial().extend({
   id: objectIdString,
+  supervisorComments: z.string().max(10000).optional(),
 });
 
 export type DailyReportInput = z.infer<typeof dailyReportSchema>;
@@ -381,6 +431,90 @@ export const changePasswordSchema = z.object({
 });
 
 export const paymentKindEnum = z.enum(PAYMENT_KINDS);
+
+export const expenseCategorySchema = z.object({
+  nameAr: z.string().min(1, "Arabic name is required").max(120),
+  nameEn: z.string().min(1, "English name is required").max(120),
+  description: z.string().max(1000).optional().default(""),
+  code: z.string().max(50).optional().default(""),
+  parentId: objectIdString,
+  isActive: z.boolean().optional().default(true),
+  order: z.coerce.number().int().min(0).optional().default(0),
+});
+
+export const expenseCategoryUpdateSchema = expenseCategorySchema
+  .partial()
+  .extend({ id: objectIdString });
+
+export const debtCategorySchema = z.object({
+  nameAr: z.string().min(1, "Arabic name is required").max(120),
+  nameEn: z.string().min(1, "English name is required").max(120),
+  description: z.string().max(1000).optional().default(""),
+  code: z.string().max(50).optional().default(""),
+  direction: z.enum(["owed_to_us", "we_owe", "both"]).optional().default("both"),
+  parentId: objectIdString,
+  isActive: z.boolean().optional().default(true),
+  order: z.coerce.number().int().min(0).optional().default(0),
+});
+
+export const debtCategoryUpdateSchema = debtCategorySchema
+  .partial()
+  .extend({ id: objectIdString });
+
+export const conversationCreateSchema = z
+  .object({
+    type: z.enum(CONVERSATION_TYPES),
+    name: z.string().max(150).optional().default(""),
+    description: z.string().max(1000).optional().default(""),
+    memberUserIds: z.array(objectIdString.unwrap()).max(200).optional().default([]),
+    relatedTaskId: objectIdString,
+    relatedReportId: objectIdString,
+  })
+  .refine(
+    (data) =>
+      data.type !== "private" ||
+      data.memberUserIds.length === 1 ||
+      data.memberUserIds.length === 0,
+    { message: "A direct conversation takes exactly one other participant", path: ["memberUserIds"] }
+  )
+  .refine((data) => data.type !== "group" || data.name.trim().length > 0, {
+    message: "Group name is required",
+    path: ["name"],
+  })
+  .refine((data) => data.type !== "task" || Boolean(data.relatedTaskId), {
+    message: "Task discussion requires a task",
+    path: ["relatedTaskId"],
+  })
+  .refine((data) => data.type !== "report" || Boolean(data.relatedReportId), {
+    message: "Report discussion requires a report",
+    path: ["relatedReportId"],
+  });
+
+export const conversationUpdateSchema = z.object({
+  name: z.string().max(150).optional(),
+  description: z.string().max(1000).optional(),
+  isArchived: z.boolean().optional(),
+});
+
+export const conversationMembersSchema = z.object({
+  memberUserIds: z.array(objectIdString.unwrap()).min(1).max(200),
+});
+
+export const messageCreateSchema = z.object({
+  body: z.string().max(10000).optional().default(""),
+  attachmentIds: z.array(objectIdString.unwrap()).max(10).optional().default([]),
+  replyToId: objectIdString,
+  clientId: z.string().min(6).max(120).optional(),
+});
+
+export const messageUpdateSchema = z.object({
+  body: z.string().min(1, "Message body is required").max(10000),
+});
+
+export type ExpenseCategoryInput = z.infer<typeof expenseCategorySchema>;
+export type DebtCategoryInput = z.infer<typeof debtCategorySchema>;
+export type ConversationCreateInput = z.infer<typeof conversationCreateSchema>;
+export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
 
 export function formatZodError(error: z.ZodError): string {
   return error.errors.map((issue: z.ZodIssue) => issue.message).join("; ");

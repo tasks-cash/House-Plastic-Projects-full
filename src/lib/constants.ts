@@ -316,3 +316,91 @@ export const CROP_CYCLE_STATUS_LABELS: Record<CropCycleStatus, string> = {
 
 export const LOGIN_METHODS = ["phone", "email", "username"] as const;
 export type LoginMethod = (typeof LOGIN_METHODS)[number];
+
+/** Financial classification of an expense — amount alone never decides this. */
+export const EXPENSE_TYPES = [
+  "operational",
+  "capital",
+  "inventory",
+  "other",
+  "loss",
+] as const;
+export type ExpenseType = (typeof EXPENSE_TYPES)[number];
+
+export const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
+  operational: "Operating Expense",
+  capital: "Capital Purchase",
+  inventory: "Inventory Purchase",
+  other: "Other Business Cost",
+  loss: "Recognized Loss",
+};
+
+/** Recurring definitions are distinguishable from actually posted expenses. */
+export const EXPENSE_FREQUENCIES = ["one_time", "daily", "weekly", "monthly"] as const;
+export type ExpenseFrequency = (typeof EXPENSE_FREQUENCIES)[number];
+
+export const EXPENSE_FREQUENCY_LABELS: Record<ExpenseFrequency, string> = {
+  one_time: "One-time",
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly",
+};
+
+/** How a shared expense is distributed over greenhouses. */
+export const ALLOCATION_METHODS = ["amount", "percent", "equal"] as const;
+export type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
+
+export const ALLOCATION_METHOD_LABELS: Record<AllocationMethod, string> = {
+  amount: "Fixed Amount",
+  percent: "Percentage",
+  equal: "Equal Split",
+};
+
+export const CONVERSATION_TYPES = [
+  "general",
+  "private",
+  "group",
+  "task",
+  "report",
+] as const;
+export type ConversationType = (typeof CONVERSATION_TYPES)[number];
+
+export const CONVERSATION_TYPE_LABELS: Record<ConversationType, string> = {
+  general: "General Work Chat",
+  private: "Direct Message",
+  group: "Group",
+  task: "Task Discussion",
+  report: "Report Discussion",
+};
+
+export const CONVERSATION_MEMBER_ROLES = ["admin", "member"] as const;
+export type ConversationMemberRole = (typeof CONVERSATION_MEMBER_ROLES)[number];
+
+export const NOTIFICATION_TYPES = [
+  "new_message",
+  "task_assigned",
+  "task_message",
+  "task_updated",
+  "report_comment",
+  "report_correction",
+  "report_review",
+  "general",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
+  new_message: "New Message",
+  task_assigned: "Task Assignment",
+  task_message: "Task Discussion",
+  task_updated: "Task Updated",
+  report_comment: "Report Discussion",
+  report_correction: "Report Needs Correction",
+  report_review: "Report Review",
+  general: "Notification",
+};
+
+export const ATTACHMENT_SCOPES = ["chat", "receipt", "task", "report"] as const;
+export type AttachmentScope = (typeof ATTACHMENT_SCOPES)[number];
+
+export const ATTACHMENT_KINDS = ["image", "file"] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];

@@ -56,6 +56,13 @@ COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
 
+# Writable storage for chat/receipt attachments (data/attachments) and user
+# uploads. Both are backed by persistent Docker volumes in production; the
+# directories are created with the runtime user's ownership so the first
+# volume mount inherits the correct permissions.
+RUN mkdir -p /app/data/attachments /app/public/uploads \
+    && chown -R nextjs:nodejs /app/data /app/public/uploads
+
 USER nextjs
 EXPOSE 4070
 

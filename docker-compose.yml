@@ -46,6 +46,12 @@ services:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:4070}
       NEXT_PUBLIC_DEFAULT_CURRENCY: ${NEXT_PUBLIC_DEFAULT_CURRENCY:-DZD}
       NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT: ${NEXT_PUBLIC_DEFAULT_WEIGHT_UNIT:-quintal}
+    volumes:
+      # Persistent application data (chat/receipt attachments stored under
+      # data/attachments) and user uploads — survives container recreation.
+      # MongoDB volumes below are completely separate and untouched.
+      - agropulse_app_data:/app/data
+      - agropulse_app_uploads:/app/public/uploads
     depends_on:
       agropulse-mongo:
         condition: service_healthy
@@ -101,3 +107,7 @@ volumes:
     name: agropulse_mongo_data
   agropulse_mongo_config:
     name: agropulse_mongo_config
+  agropulse_app_data:
+    name: agropulse_app_data
+  agropulse_app_uploads:
+    name: agropulse_app_uploads

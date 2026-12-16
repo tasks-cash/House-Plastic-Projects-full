@@ -19,7 +19,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useToast } from "@/hooks/useToast";
 import { useTranslatedOptions } from "@/hooks/useTranslatedOptions";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
-import type { MappedExpense } from "@/lib/mappers";
+import type { MappedExpense, MappedEmployee } from "@/lib/mappers";
+import type { MappedExpenseCategory } from "@/lib/mappers";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -27,6 +28,10 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 const emptyForm = {
   date: new Date().toISOString().slice(0, 10),
   category: "medicine",
+  categoryId: "",
+  expenseType: "operational",
+  frequency: "one_time",
+  employeeId: "",
   title: "",
   supplier: "",
   amount: "",
@@ -264,13 +269,39 @@ function ExpenseFormModal({
     useTranslatedOptions();
   const { showToast } = useToast();
   const [form, setForm] = useState(emptyForm);
+  const [dbCategories, setDbCategories] = useState<MappedExpenseCategory[]>([]);
+  const [employees, setEmployees] = useState<MappedEmployee[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    apiGet<MappedExpenseCategory[]>("/api/expense-categories")
+      .then((data) => setDbCategories(data.filter((c) => c.isActive)))
+      .catch(() => setDbCategories([]));
+    apiGet<MappedEmployee[]>("/api/employees")
+      .then(setEmployees)
+      .catch(() => setEmployees([]));
+  }, [isOpen]);
+
+  // Configured (DB) categories take priority; legacy keys stay selectable so
+  // historical values remain editable.
+  const categoryOptions = [
+    ...dbCategories.map((c) => ({
+      value: `cat:${c.id}`,
+      label: `${c.nameEn} / ${c.nameAr}`,
+    })),
+    ...expenseCategoryOptions,
+  ];
 
   useEffect(() => {
     if (!isOpen) return;
     if (expense) {
       setForm({
         date: expense.date,
-        category: expense.category,
+        category: expense.categoryId ? `cat:${expense.categoryId}` : expense.category,
+        categoryId: expense.categoryId,
+        expenseType: expense.expenseType ?? "operational",
+        frequency: expense.frequency ?? "one_time",
+        employeeId: expense.employeeId ?? "",
         title: expense.title,
         supplier: expense.supplier,
         amount: String(expense.amount),
@@ -287,9 +318,14 @@ function ExpenseFormModal({
     e.preventDefault();
     setSaving(true);
 
+    const isCustom = form.category.startsWith("cat:");
     const payload = {
       date: form.date,
-      category: form.category,
+      category: isCustom ? "" : form.category,
+      categoryId: isCustom ? form.category.slice(4) : undefined,
+      expenseType: form.expenseType,
+      frequency: form.frequency,
+      employeeId: form.employeeId || undefined,
       title: form.title,
       supplier: form.supplier,
       amount: Number(form.amount),
@@ -345,7 +381,39 @@ function ExpenseFormModal({
           label={t("debts.category")}
           value={form.category}
           onChange={(e) => setForm({ ...form, category: e.target.value })}
-          options={expenseCategoryOptions}
+          options={categoryOptions}
+        />
+        <Select
+          label={t("expensesExtra.expenseType")}
+          value={form.expenseType}
+          onChange={(e) => setForm({ ...form, expenseType: e.target.value })}
+          options={[
+            { value: "operational", label: t("expensesExtra.type_operational") },
+            { value: "capital", label: t("expensesExtra.type_capital") },
+            { value: "inventory", label: t("expensesExtra.type_inventory") },
+            { value: "other", label: t("expensesExtra.type_other") },
+            { value: "loss", label: t("expensesExtra.type_loss") },
+          ]}
+        />
+        <Select
+          label={t("expensesExtra.frequency")}
+          value={form.frequency}
+          onChange={(e) => setForm({ ...form, frequency: e.target.value })}
+          options={[
+            { value: "one_time", label: t("expensesExtra.freq_one_time") },
+            { value: "daily", label: t("expensesExtra.freq_daily") },
+            { value: "weekly", label: t("expensesExtra.freq_weekly") },
+            { value: "monthly", label: t("expensesExtra.freq_monthly") },
+          ]}
+        />
+        <Select
+          label={t("expensesExtra.beneficiary")}
+          value={form.employeeId}
+          onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
+          placeholder={t("common.none")}
+          options={employees
+            .filter((emp) => emp.status === "active")
+            .map((emp) => ({ value: emp.id, label: emp.name }))}
         />
         <div className="sm:col-span-2">
           <VoiceTextInput

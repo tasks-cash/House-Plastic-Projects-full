@@ -202,6 +202,18 @@ export async function buildDashboardSummary(params: DashboardSummaryParams) {
       totalWeight: 0,
       todayRevenue: 0,
       todayExpenses: 0,
+      operatingExpenses: 0,
+      capitalPurchases: 0,
+      inventoryPurchases: 0,
+      recognizedLosses: 0,
+      otherBusinessCosts: 0,
+      expensesByType: {
+        operational: 0,
+        capital: 0,
+        inventory: 0,
+        other: 0,
+        loss: 0,
+      },
       recentSales: [],
       recentExpenses: [],
       recentDebts: [],
@@ -212,6 +224,7 @@ export async function buildDashboardSummary(params: DashboardSummaryParams) {
   const [
     salesAgg,
     expensesAgg,
+    expenseTypeAgg,
     salePaymentsAgg,
     outPaymentsAgg,
     receivableAgg,
@@ -237,6 +250,17 @@ export async function buildDashboardSummary(params: DashboardSummaryParams) {
           amountCents: sumCents("amount"),
           paidCents: sumCents("paid"),
           remainingCents: sumCents("remaining"),
+        },
+      },
+    ]),
+    // Breakdown by financial classification — capital purchases, inventory
+    // acquisitions and recognized losses are never lumped into "expenses".
+    Expense.aggregate([
+      { $match: inRange },
+      {
+        $group: {
+          _id: { $ifNull: ["$expenseType", "operational"] },
+          amountCents: sumCents("amount"),
         },
       },
     ]),
@@ -290,6 +314,22 @@ export async function buildDashboardSummary(params: DashboardSummaryParams) {
 
   const totalSales = roundMoney((salesRow?.totalCents ?? 0) / 100);
   const totalExpenses = roundMoney((expenseRow?.amountCents ?? 0) / 100);
+
+  const expenseTypeCents = Object.fromEntries(
+    (expenseTypeAgg as { _id: string; cents: number }[]).map((r) => [
+      r._id,
+      r.cents,
+    ])
+  );
+  const typeAmount = (type: string) =>
+    roundMoney((expenseTypeCents[type] ?? 0) / 100);
+  // Operational costs only — capital/inventory/loss are reported separately so
+  // cash flow and operating results are never double counted.
+  const operatingExpenses = typeAmount("operational");
+  const capitalPurchases = typeAmount("capital");
+  const inventoryPurchases = typeAmount("inventory");
+  const recognizedLosses = typeAmount("loss");
+  const otherBusinessCosts = typeAmount("other");
 
   const cashReceived = centsOf(salePaymentsAgg as CentRow[]);
   const outByKind = Object.fromEntries(
@@ -451,6 +491,19 @@ export async function buildDashboardSummary(params: DashboardSummaryParams) {
     expensesIncurred: totalExpenses,
     expensesPaid: roundMoney((expenseRow?.paidCents ?? 0) / 100),
     expensesOutstanding: roundMoney((expenseRow?.remainingCents ?? 0) / 100),
+    // Financial classification breakdown (see EXPENSE_TYPES).
+    operatingExpenses,
+    capitalPurchases,
+    inventoryPurchases,
+    recognizedLosses,
+    otherBusinessCosts,
+    expensesByType: {
+      operational: operatingExpenses,
+      capital: capitalPurchases,
+      inventory: inventoryPurchases,
+      other: otherBusinessCosts,
+      loss: recognizedLosses,
+    },
     cashReceived,
     cashPaid,
     cashPaidBreakdown: {

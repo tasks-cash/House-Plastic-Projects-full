@@ -20,6 +20,8 @@ export interface ITask extends Document {
   category: TaskCategory;
   assignedTo: string;
   assignedToId?: Types.ObjectId;
+  /** All assignees — one task may be assigned to multiple employees. */
+  assignedToIds: Types.ObjectId[];
   greenhouse: string;
   greenhouseId?: Types.ObjectId;
   seasonId?: Types.ObjectId;
@@ -50,6 +52,7 @@ const TaskSchema = new Schema<ITask>(
     category: { type: String, enum: TASK_CATEGORIES, default: "other" },
     assignedTo: { type: String, required: true, trim: true },
     assignedToId: { type: Schema.Types.ObjectId, ref: "Employee" },
+    assignedToIds: { type: [Schema.Types.ObjectId], ref: "Employee", default: [] },
     // Plain string (not enum) so historical records never need invented values.
     greenhouse: { type: String, required: true, trim: true },
     greenhouseId: { type: Schema.Types.ObjectId, ref: "Greenhouse" },
@@ -68,6 +71,7 @@ const TaskSchema = new Schema<ITask>(
 TaskSchema.index({ status: 1 });
 TaskSchema.index({ dueTime: 1 });
 TaskSchema.index({ assignedToId: 1 });
+TaskSchema.index({ assignedToIds: 1 });
 
 const Task: Model<ITask> =
   mongoose.models.Task ?? mongoose.model<ITask>("Task", TaskSchema);
